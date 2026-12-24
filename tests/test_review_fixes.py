@@ -7,6 +7,7 @@ import math
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import geopandas as gpd
 import numpy as np
@@ -435,6 +436,26 @@ class TestMapLibreFixes(unittest.TestCase):
             source_layer="layer",
         )
         self.assertIsInstance(m.source_names, (list, set))
+
+    def test_add_gps_trace_converts_points_for_the_map(self):
+        """Points in another CRS are drawn in the right place, next to their line."""
+        points = gpd.GeoDataFrame(
+            {"annotation": ["a", "b"]},
+            geometry=gpd.points_from_xy([10, 11], [50, 51]),
+            crs="EPSG:4326",
+        )
+        projected = points.to_crs("EPSG:3857")
+        for data in (points, projected, points.set_crs(None, allow_override=True)):
+            m = self.maplibregl.Map(style=EMPTY_STYLE)
+            with mock.patch.object(m, "add_geojson") as add_geojson:
+                m.add_gps_trace(data.copy(), add_draw_control=False, add_legend=False)
+            # The points are the last layer added
+            features = add_geojson.call_args.args[0]["features"]
+            for feature, expected in zip(features, [(10, 50), (11, 51)]):
+                for value, target in zip(feature["geometry"]["coordinates"], expected):
+                    self.assertAlmostEqual(value, target)
+            # The trace that edit_gps_trace() exports keeps its CRS.
+            self.assertEqual(m.gps_trace.crs, data.crs)
 
     def _nwi_gdf(self):
         return gpd.GeoDataFrame(

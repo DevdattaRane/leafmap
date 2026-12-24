@@ -6612,6 +6612,9 @@ class Map(MapWidget):
         if "geometry" not in columns:
             columns.append("geometry")
         gdf = gdf[columns]
+        # The map and the shapes drawn on it use longitude and latitude
+        if gdf.crs is not None:
+            gdf = gdf.to_crs("EPSG:4326")
         setattr(self, "gdf", gdf)
         if circle_color is None:
             circle_color = [
